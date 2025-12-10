@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ovoz Yozgich</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+
+        .container {
+            text-align: center;
+            position: relative;
+        }
+
+        .mic-button {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            background: white;
+            border: none;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+            transition: all 0.3s ease;
+            position: relative;
+            z-index: 10;
+        }
+
+        .mic-button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 15px 50px rgba(0, 0, 0, 0.3);
+        }
+
+        .mic-button.active {
+            background: #ff4757;
+            animation: pulse 1.5s infinite;
+        }
+
+        .mic-icon {
+            width: 50px;
+            height: 50px;
+            fill: #667eea;
+            transition: fill 0.3s ease;
+        }
+
+        .mic-button.active .mic-icon {
+            fill: white;
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                box-shadow: 0 0 0 0 rgba(255, 71, 87, 0.7);
+            }
+            50% {
+                box-shadow: 0 0 0 30px rgba(255, 71, 87, 0);
+            }
+        }
+
+        .status-text {
+            margin-top: 10px;
+            font-size: 24px;
+            color: white;
+            font-weight: 600;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.5s ease;
+        }
+
+        .status-text.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .wave-container {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 200px;
+            height: 200px;
+            pointer-events: none;
+        }
+
+        .wave {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            opacity: 0;
+        }
+
+        .wave.active {
+            animation: wave-animation 2s infinite;
+        }
+
+        .wave:nth-child(2) {
+            animation-delay: 0.5s;
+        }
+
+        .wave:nth-child(3) {
+            animation-delay: 1s;
+        }
+
+        @keyframes wave-animation {
+            0% {
+                transform: scale(0.8);
+                opacity: 1;
+            }
+            100% {
+                transform: scale(1.8);
+                opacity: 0;
+            }
+        }
+
+        .timer {
+            margin-top: 15px;
+            font-size: 20px;
+            color: white;
+            font-weight: 500;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .timer.show {
+            opacity: 1;
+        }
+
+        .notification {
+            position: fixed;
+            top: 30px;
+            right: 30px;
+            background: white;
+            padding: 20px 30px;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            transform: translateX(400px);
+            transition: transform 0.5s ease;
+            z-index: 1000;
+        }
+
+        .notification.show {
+            transform: translateX(0);
+        }
+
+        .notification.success {
+            border-left: 5px solid #2ecc71;
+        }
+
+        .notification.error {
+            border-left: 5px solid #e74c3c;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="wave-container">
+        <div class="wave"></div>
+        <div class="wave"></div>
+        <div class="wave"></div>
+    </div>
+
+    <button class="mic-button" id="micButton">
+        <svg class="mic-icon" viewBox="0 0 24 24">
+            <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z"/>
+            <path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/>
+        </svg>
+    </button>
+
+    <div class="status-text" id="statusText">Gapiring...</div>
+    <div class="timer" id="timer">00:00</div>
+</div>
+
+<div class="notification" id="notification"></div>
+
+<script>
+    let mediaRecorder;
+    let audioChunks = [];
+    let isRecording = false;
+    let startTime;
+    let timerInterval;
+
+    const micButton = document.getElementById('micButton');
+    const statusText = document.getElementById('statusText');
+    const timer = document.getElementById('timer');
+    const notification = document.getElementById('notification');
+    const waves = document.querySelectorAll('.wave');
+
+    micButton.addEventListener('click', toggleRecording);
+
+    async function toggleRecording() {
+        if (!isRecording) {
+            await startRecording();
+        } else {
+            stopRecording();
+        }
+    }
+
+    async function startRecording() {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            mediaRecorder = new MediaRecorder(stream);
+            audioChunks = [];
+
+            mediaRecorder.ondataavailable = (event) => {
+                audioChunks.push(event.data);
+            };
+
+            mediaRecorder.onstop = () => {
+                const audioBlob = new Blob(audioChunks, { type: 'audio/wav' });
+                sendToBackend(audioBlob);
+                stream.getTracks().forEach(track => track.stop());
+            };
+
+            mediaRecorder.start();
+            isRecording = true;
+
+            micButton.classList.add('active');
+            statusText.classList.add('show');
+            timer.classList.add('show');
+            waves.forEach(wave => wave.classList.add('active'));
+
+            startTime = Date.now();
+            timerInterval = setInterval(updateTimer, 1000);
+
+        } catch (error) {
+            showNotification('Mikrofonga ruxsat berilmadi!', 'error');
+            console.error('Xatolik:', error);
+        }
+    }
+
+    function stopRecording() {
+        if (mediaRecorder && isRecording) {
+            mediaRecorder.stop();
+            isRecording = false;
+
+            micButton.classList.remove('active');
+            statusText.classList.remove('show');
+            timer.classList.remove('show');
+            waves.forEach(wave => wave.classList.remove('active'));
+
+            clearInterval(timerInterval);
+            timer.textContent = '00:00';
+        }
+    }
+
+    function updateTimer() {
+        const elapsed = Math.floor((Date.now() - startTime) / 1000);
+        const minutes = Math.floor(elapsed / 60).toString().padStart(2, '0');
+        const seconds = (elapsed % 60).toString().padStart(2, '0');
+        timer.textContent = `${minutes}:${seconds}`;
+    }
+
+    async function sendToBackend(audioBlob) {
+        const formData = new FormData();
+        formData.append('audio', audioBlob, 'recording.wav');
+
+        try {
+            // Backend URLini o'zgartiring
+            const response = await fetch('http://127.0.0.1:8000/get-audio/', {
+                method: 'POST',
+                body: formData
+            });
+
+            if (response.ok) {
+                showNotification('Ovoz muvaffaqiyatli yuborildi!', 'success');
+            } else {
+                showNotification('Yuborishda xatolik yuz berdi', 'error');
+            }
+        } catch (error) {
+            console.error('Xatolik:', error);
+            showNotification('Ovoz yozib olindi (Backend ulanmagan)', 'success');
+        }
+    }
+
+    function showNotification(message, type) {
+        notification.textContent = message;
+        notification.className = `notification ${type} show`;
+
+        setTimeout(() => {
+            notification.classList.remove('show');
+        }, 3000);
+    }
+</script>
+</body>
+</html>
